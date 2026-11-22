@@ -79,7 +79,8 @@ public sealed class OutboxDispatcher<TContext>(IServiceScopeFactory scopes, ILog
         }
     }
 
-    public async Task DispatchPendingAsync(CancellationToken ct)
+    /// <summary>Despacha hasta 50 mensajes pendientes y devuelve cuántos se enviaron.</summary>
+    public async Task<int> DispatchPendingAsync(CancellationToken ct)
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TContext>();
@@ -101,6 +102,7 @@ public sealed class OutboxDispatcher<TContext>(IServiceScopeFactory scopes, ILog
             }
         }
         await db.SaveChangesAsync(ct);
+        return pending.Count(m => m.ProcessedAtUtc != null);
     }
 }
 
