@@ -26,3 +26,19 @@ jobs:
         with:
           name: test-results
           path: TestResults
+
+  bicep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar plantilla de Azure (sin desplegar)
+        run: az bicep build --file deploy/azure/main.bicep --stdout > /dev/null
+
+  docker-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imágenes con docker compose (sin publicar)
+        run: |
+          printf "MYSQL_ROOT_PASSWORD=ci\nPAYID_DB_PASSWORD=ci\nJWT_SECRET=ci-only-placeholder-secret-0123456789abcdef\n" > .env
+          docker compose build
