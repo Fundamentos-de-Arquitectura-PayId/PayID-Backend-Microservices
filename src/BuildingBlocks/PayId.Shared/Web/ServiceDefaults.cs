@@ -22,7 +22,8 @@ public static class ServiceDefaults
         var services = builder.Services;
         var config = builder.Configuration;
 
-        services.AddControllers().AddApplicationPart(apiAssembly);
+        services.AddControllers().AddApplicationPart(apiAssembly)
+            .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
         services.AddProblemDetails();
         services.AddExceptionHandler<PayIdExceptionHandler>();
         services.AddHttpContextAccessor();

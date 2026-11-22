@@ -60,6 +60,25 @@ services:
     environment:
       OpenTelemetry__OtlpEndpoint: http://jaeger:4317
     ports: [ "8080:8080" ]
+    depends_on:
+      - identity-service
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Identity/PayId.Identity.Interfaces/PayId.Identity.Interfaces.csproj
+        ASSEMBLY: PayId.Identity.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-identity
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_identity;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5101:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
 
 volumes:
   mysql-data:
