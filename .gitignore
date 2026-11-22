@@ -9,6 +9,3 @@ coverage/
 .env
 *.local.json
 appsettings.*.local.json
-
-# Código generado por Reqnroll
-*.feature.cs
