@@ -69,6 +69,7 @@ services:
       - notifications-service
       - compliance-service
       - academic-service
+      - audit-service
 
   identity-service:
     build:
@@ -201,6 +202,23 @@ services:
       Kafka__GroupId: payid-academic
       ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_academic;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
     ports: [ "5108:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  audit-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Audit/PayId.Audit.Interfaces/PayId.Audit.Interfaces.csproj
+        ASSEMBLY: PayId.Audit.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-audit
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_audit;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5109:8080" ]
     depends_on:
       mysql: { condition: service_healthy }
       kafka: { condition: service_started }
