@@ -1,0 +1,32 @@
+{
+  "Routes": [
+    { "UpstreamPathTemplate": "/api/v1/users", "UpstreamHttpMethod": [ "POST" ], "DownstreamPathTemplate": "/api/v1/users", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "identity-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/auth/{everything}", "DownstreamPathTemplate": "/api/v1/auth/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "identity-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/identity/{everything}", "DownstreamPathTemplate": "/api/v1/identity/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "identity-service", "Port": 8080 } ] },
+
+    { "UpstreamPathTemplate": "/api/v1/users/{everything}", "DownstreamPathTemplate": "/api/v1/users/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "users-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/profiles/{everything}", "DownstreamPathTemplate": "/api/v1/profiles/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "users-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/profiles", "DownstreamPathTemplate": "/api/v1/profiles", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "users-service", "Port": 8080 } ] },
+
+    { "UpstreamPathTemplate": "/api/v1/devices/{everything}", "DownstreamPathTemplate": "/api/v1/devices/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "security-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/devices", "DownstreamPathTemplate": "/api/v1/devices", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "security-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/security/{everything}", "DownstreamPathTemplate": "/api/v1/security/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "security-service", "Port": 8080 } ] },
+
+    { "UpstreamPathTemplate": "/api/v1/documents/{everything}", "DownstreamPathTemplate": "/api/v1/documents/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "documents-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/documents", "DownstreamPathTemplate": "/api/v1/documents", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "documents-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/renewals/{everything}", "DownstreamPathTemplate": "/api/v1/renewals/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "documents-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/mobile/v1/documents/offline-package", "DownstreamPathTemplate": "/api/v1/documents/offline-package", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "documents-service", "Port": 8080 } ] },
+
+    { "UpstreamPathTemplate": "/api/v1/wallet/{everything}", "DownstreamPathTemplate": "/api/v1/wallet/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "payments-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/payments/{everything}", "DownstreamPathTemplate": "/api/v1/payments/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "payments-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/transactions", "DownstreamPathTemplate": "/api/v1/transactions", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "payments-service", "Port": 8080 } ] },
+
+    { "UpstreamPathTemplate": "/api/v1/notifications/{everything}", "DownstreamPathTemplate": "/api/v1/notifications/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "notifications-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/notifications", "DownstreamPathTemplate": "/api/v1/notifications", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "notifications-service", "Port": 8080 } ] },
+
+    { "UpstreamPathTemplate": "/api/v1/compliance/{everything}", "DownstreamPathTemplate": "/api/v1/compliance/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "compliance-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/academic/{everything}", "DownstreamPathTemplate": "/api/v1/academic/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "academic-service", "Port": 8080 } ] },
+    { "UpstreamPathTemplate": "/api/v1/audit/{everything}", "DownstreamPathTemplate": "/api/v1/audit/{everything}", "DownstreamScheme": "http", "DownstreamHostAndPorts": [ { "Host": "audit-service", "Port": 8080 } ] }
+  ],
+  "GlobalConfiguration": { "BaseUrl": "http://localhost:8080" }
+}

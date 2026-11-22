@@ -1,0 +1,19 @@
+# Dockerfile multietapa común a todos los microservicios.
+# Uso: docker build -f deploy/docker/Dockerfile.service --build-arg PROJECT=src/Services/Identity/PayId.Identity.Interfaces/PayId.Identity.Interfaces.csproj --build-arg ASSEMBLY=PayId.Identity.Interfaces .
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+ARG PROJECT
+WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props global.json ./
+COPY src/ ./src/
+RUN dotnet restore "$PROJECT"
+RUN dotnet publish "$PROJECT" -c Release -o /app/publish --no-restore /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+ARG ASSEMBLY
+ENV ASPNETCORE_URLS=http://+:8080 \
+    APP_DLL=${ASSEMBLY}.dll
+WORKDIR /app
+COPY --from=build /app/publish .
+EXPOSE 8080
+USER $APP_UID
+ENTRYPOINT ["sh", "-c", "dotnet $APP_DLL"]
