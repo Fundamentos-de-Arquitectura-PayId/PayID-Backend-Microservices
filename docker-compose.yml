@@ -66,6 +66,7 @@ services:
       - security-service
       - documents-service
       - payments-service
+      - notifications-service
 
   identity-service:
     build:
@@ -147,6 +148,23 @@ services:
       Kafka__GroupId: payid-payments
       ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_payments;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
     ports: [ "5105:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  notifications-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Notifications/PayId.Notifications.Interfaces/PayId.Notifications.Interfaces.csproj
+        ASSEMBLY: PayId.Notifications.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-notifications
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_notifications;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5106:8080" ]
     depends_on:
       mysql: { condition: service_healthy }
       kafka: { condition: service_started }
