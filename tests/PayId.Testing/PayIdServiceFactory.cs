@@ -58,8 +58,11 @@ public class PayIdServiceFactory<TProgram>(string database) : WebApplicationFact
 public class PayIdServiceFactory<TProgram, TContext>(string database) : PayIdServiceFactory<TProgram>(database)
     where TProgram : class where TContext : Microsoft.EntityFrameworkCore.DbContext
 {
-    protected override Task DispatchOutboxAsync() =>
-        Services.GetRequiredService<OutboxDispatcher<TContext>>().DispatchPendingAsync(CancellationToken.None);
+    protected override async Task DispatchOutboxAsync()
+    {
+        var dispatcher = Services.GetRequiredService<OutboxDispatcher<TContext>>();
+        while (await dispatcher.DispatchPendingAsync(CancellationToken.None) > 0) { }
+    }
 
     /// <summary>Entrega un evento de integración directamente a los manejadores del servicio.</summary>
     public Task DeliverAsync<T>(T @event) where T : IntegrationEvent =>
