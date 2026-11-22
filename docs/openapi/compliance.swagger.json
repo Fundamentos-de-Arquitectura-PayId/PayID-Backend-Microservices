@@ -1,0 +1,244 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "PayID compliance API",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/v1/compliance/consents": {
+      "get": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Consentimientos vigentes del usuario.",
+        "responses": {
+          "200": {
+            "description": "Un elemento por tipo de consentimiento.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/consents/{type}": {
+      "put": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Otorga o revoca un consentimiento (propuesto). Publica ConsentUpdated.",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "path",
+            "description": "TermsAndConditions, PrivacyPolicy, ReniecDataSharing o Marketing.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConsentType"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Decisión y versión.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConsentRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConsentRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConsentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consentimiento actualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Intento de revocar un consentimiento obligatorio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/compliance/consents/history": {
+      "get": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Historial de cambios de consentimiento (propuesto).",
+        "responses": {
+          "200": {
+            "description": "Cambios, más recientes primero.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentRecordDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ConsentDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "mandatory": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConsentRecordDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConsentType": {
+        "enum": [
+          "TermsAndConditions",
+          "PrivacyPolicy",
+          "ReniecDataSharing",
+          "Marketing"
+        ],
+        "type": "string",
+        "description": "Tipos de consentimiento exigidos por la Ley 29733 de Protección de Datos Personales."
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
+      },
+      "UpdateConsentRequest": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "granted": {
+            "type": "boolean",
+            "description": "true = otorga, false = revoca.",
+            "example": true
+          },
+          "version": {
+            "maxLength": 20,
+            "minLength": 1,
+            "type": "string",
+            "description": "Versión del documento legal aceptado.",
+            "example": "2026-01"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Cambio de consentimiento."
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "description": "Token de acceso emitido por POST /api/v1/auth/login",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "security": [
+    {
+      "Bearer": [ ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "Consents",
+      "description": "Consentimientos de tratamiento de datos (Ley 29733)."
+    }
+  ]
+}
