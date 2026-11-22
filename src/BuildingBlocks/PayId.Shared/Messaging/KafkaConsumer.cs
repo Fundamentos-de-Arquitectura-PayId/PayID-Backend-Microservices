@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Confluent.Kafka;
+using Confluent.Kafka.Admin;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -38,9 +39,12 @@ public sealed class KafkaConsumerService(
             GroupId = _options.GroupId,
             AutoOffsetReset = AutoOffsetReset.Earliest,
             EnableAutoCommit = false,
-            AllowAutoCreateTopics = true
+            AllowAutoCreateTopics = true,
+            // Detecta pronto los tópicos que otro microservicio crea después de la suscripción (por defecto 5 min).
+            TopicMetadataRefreshIntervalMs = 15000
         };
         _options.Apply(config);
+        await EnsureTopicsAsync();
         using var consumer = new ConsumerBuilder<string, string>(config).Build();
         consumer.Subscribe(_subscriptions.Topics.Keys);
         while (!ct.IsCancellationRequested)
@@ -53,6 +57,11 @@ public sealed class KafkaConsumerService(
                 consumer.Commit(result);
             }
             catch (OperationCanceledException) { break; }
+            catch (ConsumeException ex) when (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
+            {
+                _logger.LogDebug("Tópico aún no disponible: {Reason}", ex.Error.Reason);
+                await Task.Delay(1000, ct);
+            }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Error al consumir un mensaje de Kafka");
@@ -60,6 +69,28 @@ public sealed class KafkaConsumerService(
             }
         }
         consumer.Close();
+    }
+
+    /// <summary>
+    /// Crea los tópicos suscritos si no existen, para no depender de que el productor publique primero.
+    /// Es de mejor esfuerzo: si el broker no permite crear tópicos (permisos o Event Hubs), solo registra un aviso.
+    /// </summary>
+    private async Task EnsureTopicsAsync()
+    {
+        var adminConfig = new AdminClientConfig();
+        _options.Apply(adminConfig);
+        try
+        {
+            using var admin = new AdminClientBuilder(adminConfig).Build();
+            await admin.CreateTopicsAsync(_subscriptions.Topics.Keys.Select(t => new TopicSpecification { Name = t, NumPartitions = 1, ReplicationFactor = -1 }));
+        }
+        catch (CreateTopicsException ex) when (ex.Results.All(r => r.Error.Code is ErrorCode.NoError or ErrorCode.TopicAlreadyExists))
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "No se pudieron crear los tópicos suscritos; se esperará a que existan");
+        }
     }
 
     /// <summary>Deserializa y entrega el evento al manejador. Público para pruebas.</summary>
