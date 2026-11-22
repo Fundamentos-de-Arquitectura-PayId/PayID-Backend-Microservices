@@ -6,8 +6,9 @@ obj/
 *.suo
 TestResults/
 coverage/
-.env
 *.local.json
 appsettings.*.local.json
 # Código generado por Reqnroll
 *.feature.cs
+config.bat
+node_modules

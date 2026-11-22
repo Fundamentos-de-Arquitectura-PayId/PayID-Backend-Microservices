@@ -7,6 +7,16 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Las rutas están en ocelot.json; los hosts de destino son los nombres de servicio de Docker / Azure Container Apps.
 builder.Configuration.AddJsonFile("ocelot.json", optional: false, reloadOnChange: true);
+
+// En Azure Container Apps el ingreso interno escucha en el puerto 80 (Gateway__DownstreamPort=80);
+// en Docker Compose se conserva el 8080 de ocelot.json.
+var downstreamPort = builder.Configuration["Gateway:DownstreamPort"];
+if (!string.IsNullOrWhiteSpace(downstreamPort))
+{
+    var routeCount = builder.Configuration.GetSection("Routes").GetChildren().Count();
+    builder.Configuration.AddInMemoryCollection(Enumerable.Range(0, routeCount)
+        .Select(i => KeyValuePair.Create<string, string?>($"Routes:{i}:DownstreamHostAndPorts:0:Port", downstreamPort)));
+}
 builder.Services.AddOcelot(builder.Configuration);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
@@ -24,8 +34,10 @@ builder.Services.AddOpenTelemetry()
 
 var app = builder.Build();
 app.UseCors();
-app.MapHealthChecks("/health");
-app.MapGet("/", () => Results.Ok(new { service = "PayID API Gateway", docs = "/docs" }));
+// Ocelot es terminal: salud e índice se atienden antes como middleware (con MapGet quedarían en 404).
+app.UseHealthChecks("/health");
+app.UseWhen(ctx => ctx.Request.Path == "/", branch => branch.Run(ctx =>
+    ctx.Response.WriteAsJsonAsync(new { service = "PayID API Gateway", health = "/health" })));
 await app.UseOcelot();
 await app.RunAsync();
 
