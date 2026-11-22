@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Compliance: capa de aplicación (comandos, consultas, puertos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Compliance.Domain\PayId.Compliance.Domain.csproj" />
+  </ItemGroup>
+</Project>
