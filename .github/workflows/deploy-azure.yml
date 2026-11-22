@@ -1,0 +1,88 @@
+name: Deploy Azure
+
+# Despliegue a Azure Container Apps. Requiere (ver docs/despliegue-azure.md):
+#   Secretos: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (federación OIDC), MYSQL_ADMIN_PASSWORD, JWT_SECRET
+#   Variables: AZURE_RESOURCE_GROUP, AZURE_LOCATION
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+env:
+  RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+  LOCATION: ${{ vars.AZURE_LOCATION }}
+  TAG: ${{ github.sha }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet test PayID.sln -c Release
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: azure
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC, sin contraseñas)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Infraestructura (ACR, MySQL, Event Hubs, Redis, Key Vault, entorno)
+        id: infra
+        run: |
+          az group create --name "$RG" --location "$LOCATION" --output none
+          acr=$(az deployment group create --resource-group "$RG" --name payid-infra \
+            --template-file deploy/azure/main.bicep \
+            --parameters deployApps=false \
+                         mysqlAdminPassword='${{ secrets.MYSQL_ADMIN_PASSWORD }}' \
+                         jwtSecret='${{ secrets.JWT_SECRET }}' \
+            --query properties.outputs.acrName.value --output tsv)
+          echo "acr=$acr" >> "$GITHUB_OUTPUT"
+
+      - name: Build y push de imágenes al ACR
+        run: |
+          az acr login --name "${{ steps.infra.outputs.acr }}"
+          registry="${{ steps.infra.outputs.acr }}.azurecr.io"
+          build() {
+            docker build -f deploy/docker/Dockerfile.service --build-arg PROJECT="$2" --build-arg ASSEMBLY="$3" -t "$registry/payid-$1:$TAG" .
+            docker push "$registry/payid-$1:$TAG"
+          }
+          build gateway src/ApiGateway/PayId.ApiGateway/PayId.ApiGateway.csproj PayId.ApiGateway
+          for svc in Identity Users Security Documents Payments Notifications Compliance Academic Audit; do
+            name=$(echo "$svc" | tr '[:upper:]' '[:lower:]')
+            build "$name" "src/Services/$svc/PayId.$svc.Interfaces/PayId.$svc.Interfaces.csproj" "PayId.$svc.Interfaces"
+          done
+
+      - name: Container Apps (gateway público y servicios internos)
+        run: |
+          url=$(az deployment group create --resource-group "$RG" --name payid-apps \
+            --template-file deploy/azure/main.bicep \
+            --parameters deployApps=true imageTag="$TAG" \
+                         mysqlAdminPassword='${{ secrets.MYSQL_ADMIN_PASSWORD }}' \
+                         jwtSecret='${{ secrets.JWT_SECRET }}' \
+            --query properties.outputs.gatewayUrl.value --output tsv)
+          echo "### API Gateway: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test
+        run: |
+          url=$(az deployment group show --resource-group "$RG" --name payid-apps --query properties.outputs.gatewayUrl.value --output tsv)
+          for i in $(seq 1 20); do curl -fsS "$url/health" && exit 0; sleep 15; done
+          exit 1
