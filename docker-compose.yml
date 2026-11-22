@@ -63,6 +63,7 @@ services:
     depends_on:
       - identity-service
       - users-service
+      - security-service
       - documents-service
 
   identity-service:
@@ -94,6 +95,23 @@ services:
       Kafka__GroupId: payid-users
       ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_users;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
     ports: [ "5102:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  security-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Security/PayId.Security.Interfaces/PayId.Security.Interfaces.csproj
+        ASSEMBLY: PayId.Security.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-security
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_security;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5103:8080" ]
     depends_on:
       mysql: { condition: service_healthy }
       kafka: { condition: service_started }
