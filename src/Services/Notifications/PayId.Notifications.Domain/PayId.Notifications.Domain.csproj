@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Notificaciones: capa de dominio (entidades, reglas de negocio) -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\PayId.Shared\PayId.Shared.csproj" />
+  </ItemGroup>
+</Project>

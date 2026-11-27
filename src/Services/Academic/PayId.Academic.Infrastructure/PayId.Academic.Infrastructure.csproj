@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio Académico: capa de infraestructura (EF Core MySQL, adaptadores externos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Academic.Application\PayId.Academic.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

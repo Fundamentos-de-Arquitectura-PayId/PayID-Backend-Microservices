@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Usuarios: infraestructura (EF Core MySQL, BCrypt para el PIN) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Users.Application\PayId.Users.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="BCrypt.Net-Next" />
+  </ItemGroup>
+</Project>

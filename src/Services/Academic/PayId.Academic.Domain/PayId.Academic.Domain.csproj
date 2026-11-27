@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio Académico: capa de dominio (entidades, reglas de negocio) -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\PayId.Shared\PayId.Shared.csproj" />
+  </ItemGroup>
+</Project>
