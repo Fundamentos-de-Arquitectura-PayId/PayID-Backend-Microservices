@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Microservicio de Usuarios: capa de interfaces (API REST y consumidores de eventos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Users.Infrastructure\PayId.Users.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Pagos y Billetera: capa de aplicación (comandos, consultas, puertos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Payments.Domain\PayId.Payments.Domain.csproj" />
+  </ItemGroup>
+</Project>
