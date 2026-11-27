@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Pagos y Billetera: capa de infraestructura (EF Core MySQL, adaptadores externos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Payments.Application\PayId.Payments.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

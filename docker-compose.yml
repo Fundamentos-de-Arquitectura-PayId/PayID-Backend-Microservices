@@ -1,0 +1,228 @@
+# Entorno local completo: infraestructura + API Gateway + microservicios.
+# Uso: cp .env.example .env && docker compose up --build
+name: payid
+
+x-service-env: &service-env
+  ASPNETCORE_ENVIRONMENT: Development
+  JwtSettings__Secret: ${JWT_SECRET:?Define JWT_SECRET en .env}
+  Kafka__BootstrapServers: kafka:9092
+  ConnectionStrings__Redis: redis:6379
+  OpenTelemetry__OtlpEndpoint: http://jaeger:4317
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Define MYSQL_ROOT_PASSWORD en .env}
+      PAYID_DB_USER: ${PAYID_DB_USER:-payid}
+      PAYID_DB_PASSWORD: ${PAYID_DB_PASSWORD:?Define PAYID_DB_PASSWORD en .env}
+    ports: [ "3307:3306" ]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./deploy/docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.8.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports: [ "29092:29092" ]
+
+  redis:
+    image: redis:7-alpine
+    ports: [ "6379:6379" ]
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: [ "16686:16686" ]
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/ApiGateway/PayId.ApiGateway/PayId.ApiGateway.csproj
+        ASSEMBLY: PayId.ApiGateway
+    environment:
+      OpenTelemetry__OtlpEndpoint: http://jaeger:4317
+    ports: [ "8080:8080" ]
+    depends_on:
+      - identity-service
+      - users-service
+      - security-service
+      - documents-service
+      - payments-service
+      - notifications-service
+      - compliance-service
+      - academic-service
+      - audit-service
+
+  identity-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Identity/PayId.Identity.Interfaces/PayId.Identity.Interfaces.csproj
+        ASSEMBLY: PayId.Identity.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-identity
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_identity;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5101:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  users-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Users/PayId.Users.Interfaces/PayId.Users.Interfaces.csproj
+        ASSEMBLY: PayId.Users.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-users
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_users;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5102:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  security-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Security/PayId.Security.Interfaces/PayId.Security.Interfaces.csproj
+        ASSEMBLY: PayId.Security.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-security
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_security;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5103:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  documents-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Documents/PayId.Documents.Interfaces/PayId.Documents.Interfaces.csproj
+        ASSEMBLY: PayId.Documents.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-documents
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_documents;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5104:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  payments-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Payments/PayId.Payments.Interfaces/PayId.Payments.Interfaces.csproj
+        ASSEMBLY: PayId.Payments.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-payments
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_payments;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5105:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  notifications-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Notifications/PayId.Notifications.Interfaces/PayId.Notifications.Interfaces.csproj
+        ASSEMBLY: PayId.Notifications.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-notifications
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_notifications;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5106:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  compliance-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Compliance/PayId.Compliance.Interfaces/PayId.Compliance.Interfaces.csproj
+        ASSEMBLY: PayId.Compliance.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-compliance
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_compliance;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5107:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  academic-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Academic/PayId.Academic.Interfaces/PayId.Academic.Interfaces.csproj
+        ASSEMBLY: PayId.Academic.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-academic
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_academic;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5108:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+  audit-service:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.service
+      args:
+        PROJECT: src/Services/Audit/PayId.Audit.Interfaces/PayId.Audit.Interfaces.csproj
+        ASSEMBLY: PayId.Audit.Interfaces
+    environment:
+      <<: *service-env
+      Kafka__GroupId: payid-audit
+      ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=payid_audit;User=${PAYID_DB_USER:-payid};Password=${PAYID_DB_PASSWORD}
+    ports: [ "5109:8080" ]
+    depends_on:
+      mysql: { condition: service_healthy }
+      kafka: { condition: service_started }
+      redis: { condition: service_started }
+
+volumes:
+  mysql-data:
