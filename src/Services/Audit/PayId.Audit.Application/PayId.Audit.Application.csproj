@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Auditoría: capa de aplicación (comandos, consultas, puertos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Audit.Domain\PayId.Audit.Domain.csproj" />
+  </ItemGroup>
+</Project>

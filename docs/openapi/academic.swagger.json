@@ -1,0 +1,279 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "PayID academic API",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/v1/academic/credentials": {
+      "post": {
+        "tags": [
+          "Credentials"
+        ],
+        "summary": "Registra una credencial y la verifica con SUNEDU.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterCredentialRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterCredentialRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterCredentialRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Credencial registrada (Verified, Rejected o Pending).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba registrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Credentials"
+        ],
+        "summary": "Lista las credenciales del usuario.",
+        "responses": {
+          "200": {
+            "description": "Credenciales.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CredentialDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/academic/credentials/{id}": {
+      "get": {
+        "tags": [
+          "Credentials"
+        ],
+        "summary": "Detalle de una credencial propia.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credencial.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Pertenece a otro usuario.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CredentialDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "university": {
+            "type": "string",
+            "nullable": true
+          },
+          "degreeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "degreeType": {
+            "type": "string",
+            "nullable": true
+          },
+          "diplomaCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verifiedAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DegreeType": {
+        "enum": [
+          "Bachelor",
+          "ProfessionalTitle",
+          "Master",
+          "Doctorate"
+        ],
+        "type": "string"
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "detail": {
+            "type": "string",
+            "nullable": true
+          },
+          "instance": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": { }
+      },
+      "RegisterCredentialRequest": {
+        "required": [
+          "degreeName",
+          "degreeType",
+          "diplomaCode",
+          "university"
+        ],
+        "type": "object",
+        "properties": {
+          "university": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string",
+            "description": "Universidad emisora.",
+            "example": "Universidad Peruana de Ciencias Aplicadas"
+          },
+          "degreeName": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "description": "Denominación del grado o título.",
+            "example": "Bachiller en Ingeniería de Software"
+          },
+          "degreeType": {
+            "$ref": "#/components/schemas/DegreeType"
+          },
+          "diplomaCode": {
+            "maxLength": 30,
+            "minLength": 1,
+            "type": "string",
+            "description": "Código del diploma registrado en SUNEDU.",
+            "example": "UPC-2025-004512"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Registro de credencial académica."
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "description": "Token de acceso emitido por POST /api/v1/auth/login",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "security": [
+    {
+      "Bearer": [ ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "Credentials",
+      "description": "Credenciales académicas verificadas con SUNEDU (propuesto)."
+    }
+  ]
+}

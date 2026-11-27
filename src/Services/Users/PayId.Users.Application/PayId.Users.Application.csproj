@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Usuarios: capa de aplicación (comandos, consultas, puertos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Users.Domain\PayId.Users.Domain.csproj" />
+  </ItemGroup>
+</Project>

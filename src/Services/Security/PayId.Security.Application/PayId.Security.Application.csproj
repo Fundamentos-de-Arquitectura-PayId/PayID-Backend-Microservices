@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Seguridad: capa de aplicación (comandos, consultas, puertos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Security.Domain\PayId.Security.Domain.csproj" />
+  </ItemGroup>
+</Project>

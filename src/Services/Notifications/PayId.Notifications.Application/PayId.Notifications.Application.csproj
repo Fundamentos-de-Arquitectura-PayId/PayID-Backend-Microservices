@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microservicio de Notificaciones: capa de aplicación (comandos, consultas, puertos) -->
+  <ItemGroup>
+    <ProjectReference Include="..\PayId.Notifications.Domain\PayId.Notifications.Domain.csproj" />
+  </ItemGroup>
+</Project>
