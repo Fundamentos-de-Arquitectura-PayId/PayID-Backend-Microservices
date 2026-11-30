@@ -27,7 +27,7 @@ if [ ! -f "$SECRETS" ]; then
 fi
 # shellcheck disable=SC1090
 source "$SECRETS"
-PARAMS=(mysqlAdminPassword="$MYSQL_ADMIN_PASSWORD" jwtSecret="$JWT_SECRET" mysqlLocation="${MYSQL_LOCATION:-$LOCATION}")
+PARAMS=(mysqlAdminPassword="$MYSQL_ADMIN_PASSWORD" jwtSecret="$JWT_SECRET" mysqlLocation="${MYSQL_LOCATION:-$LOCATION}" database="${DATABASE:-flexible}")
 
 acr_name() { az acr list -g "$RG" --query "[0].name" -o tsv; }
 
@@ -46,6 +46,10 @@ images() {
   local acr; acr=$(acr_name)
   say "Imagen de Kafka al ACR $acr"
   az acr import -n "$acr" --source docker.io/apache/kafka:3.8.1 --image apache/kafka:3.8.1 --force -o none
+  if [ "${DATABASE:-flexible}" = container ]; then
+    say "Imagen de MySQL al ACR $acr"
+    az acr import -n "$acr" --source docker.io/library/mysql:8.0 --image library/mysql:8.0 --force -o none
+  fi
   build() {
     say "Construyendo payid-$1:$TAG con ACR Tasks"
     az acr build -r "$acr" -t "payid-$1:$TAG" -f deploy/docker/Dockerfile.service \

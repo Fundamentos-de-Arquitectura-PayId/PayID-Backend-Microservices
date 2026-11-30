@@ -18,6 +18,10 @@ param imageTag string = 'latest'
 @description('false en el primer paso del pipeline: crea la infraestructura y el ACR antes de que existan las imágenes.')
 param deployApps bool = true
 
+@description('flexible: Azure Database for MySQL Flexible Server. container: MySQL 8 como Container App interna (sin persistencia; para suscripciones que no pueden crear MySQL Flexible, como algunas Azure for Students).')
+@allowed([ 'flexible', 'container' ])
+param database string = 'flexible'
+
 @description('Región de MySQL Flexible Server. Algunas suscripciones (p. ej. Azure for Students) no pueden crear MySQL en todas las regiones permitidas.')
 param mysqlLocation string = location
 
@@ -51,6 +55,7 @@ param appMemory string = '0.5Gi'
 
 var suffix = uniqueString(resourceGroup().id)
 var useEventHubs = messaging == 'eventhubs'
+var useFlexibleMySql = database == 'flexible'
 var services = [
   { name: 'identity', project: 'Identity' }
   { name: 'users', project: 'Users' }
@@ -102,7 +107,7 @@ resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 // ---------- MySQL: una base de datos por microservicio ----------
-resource mysql 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
+resource mysql 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = if (useFlexibleMySql) {
   name: '${prefix}-mysql-${suffix}'
   location: mysqlLocation
   sku: { name: 'Standard_B1ms', tier: 'Burstable' }
@@ -117,13 +122,13 @@ resource mysql 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
 }
 
 // Permite el acceso desde servicios de Azure (Container Apps sin VNet). Para producción: VNet + endpoint privado.
-resource mysqlAzureAccess 'Microsoft.DBforMySQL/flexibleServers/firewallRules@2023-12-30' = {
+resource mysqlAzureAccess 'Microsoft.DBforMySQL/flexibleServers/firewallRules@2023-12-30' = if (useFlexibleMySql) {
   parent: mysql
   name: 'AllowAzureServices'
   properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
 }
 
-resource databases 'Microsoft.DBforMySQL/flexibleServers/databases@2023-12-30' = [for svc in services: {
+resource databases 'Microsoft.DBforMySQL/flexibleServers/databases@2023-12-30' = [for svc in services: if (useFlexibleMySql) {
   parent: mysql
   name: 'payid_${svc.name}'
   properties: { charset: 'utf8mb4', collation: 'utf8mb4_0900_ai_ci' }
@@ -195,6 +200,12 @@ resource vaultReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
+resource mysqlRootKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (!useFlexibleMySql) {
+  parent: vault
+  name: 'mysql-root-password'
+  properties: { value: mysqlAdminPassword }
+}
+
 resource jwtSecretKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   parent: vault
   name: 'jwt-secret'
@@ -217,7 +228,9 @@ resource dbSecretsKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = [for svc i
   parent: vault
   name: 'db-${svc.name}'
   properties: {
-    value: 'Server=${mysql.properties.fullyQualifiedDomainName};Port=3306;Database=payid_${svc.name};User=${mysqlAdminLogin};Password=${mysqlAdminPassword};SslMode=Required'
+    value: useFlexibleMySql
+      ? 'Server=${mysql!.properties.fullyQualifiedDomainName};Port=3306;Database=payid_${svc.name};User=${mysqlAdminLogin};Password=${mysqlAdminPassword};SslMode=Required'
+      : 'Server=mysql;Port=3306;Database=payid_${svc.name};User=root;Password=${mysqlAdminPassword};SslMode=None'
   }
 }]
 
@@ -309,6 +322,38 @@ resource kafka 'Microsoft.App/containerApps@2024-03-01' = if (deployApps && !use
   dependsOn: [ acrPull ]
 }
 
+// ---------- MySQL como Container App (solo con database = 'container') ----------
+resource mysqlApp 'Microsoft.App/containerApps@2024-03-01' = if (deployApps && !useFlexibleMySql) {
+  name: 'mysql'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${appIdentity.id}': {} }
+  }
+  properties: {
+    managedEnvironmentId: environment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: { external: false, transport: 'tcp', targetPort: 3306, exposedPort: 3306 }
+      registries: [ { server: acr.properties.loginServer, identity: appIdentity.id } ]
+      secrets: [ { name: 'mysql-root-password', keyVaultUrl: mysqlRootKv!.properties.secretUri, identity: appIdentity.id } ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'mysql'
+          image: '${acr.properties.loginServer}/library/mysql:8.0'
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: [ { name: 'MYSQL_ROOT_PASSWORD', secretRef: 'mysql-root-password' } ]
+        }
+      ]
+      scale: { minReplicas: 1, maxReplicas: 1 }
+    }
+  }
+  dependsOn: [ acrPull, vaultReader ]
+}
+
 resource serviceApps 'Microsoft.App/containerApps@2024-03-01' = [for (svc, i) in services: if (deployApps) {
   name: '${svc.name}-service'
   location: location
@@ -347,7 +392,7 @@ resource serviceApps 'Microsoft.App/containerApps@2024-03-01' = [for (svc, i) in
       scale: { minReplicas: 1, maxReplicas: 3 }
     }
   }
-  dependsOn: [ acrPull, vaultReader, databases, mysqlAzureAccess, kafka ]
+  dependsOn: [ acrPull, vaultReader, databases, mysqlAzureAccess, kafka, mysqlApp ]
 }]
 
 resource gateway 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
