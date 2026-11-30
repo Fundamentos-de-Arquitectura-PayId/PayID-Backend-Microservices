@@ -8,6 +8,8 @@ import json
 import sys
 from pathlib import Path
 
+import utils.transport
+import utils.session
 METHODS = ["get", "post", "put", "patch", "delete"]
 
 
