@@ -230,7 +230,7 @@ resource dbSecretsKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = [for svc i
   properties: {
     value: useFlexibleMySql
       ? 'Server=${mysql!.properties.fullyQualifiedDomainName};Port=3306;Database=payid_${svc.name};User=${mysqlAdminLogin};Password=${mysqlAdminPassword};SslMode=Required'
-      : 'Server=mysql;Port=3306;Database=payid_${svc.name};User=root;Password=${mysqlAdminPassword};SslMode=None'
+      : 'Server=mysql;Port=3306;Database=payid_${svc.name};User=root;Password=${mysqlAdminPassword};SslMode=Preferred;AllowPublicKeyRetrieval=True'
   }
 }]
 
