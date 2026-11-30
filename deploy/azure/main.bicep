@@ -18,6 +18,9 @@ param imageTag string = 'latest'
 @description('false en el primer paso del pipeline: crea la infraestructura y el ACR antes de que existan las imágenes.')
 param deployApps bool = true
 
+@description('Región de MySQL Flexible Server. Algunas suscripciones (p. ej. Azure for Students) no pueden crear MySQL en todas las regiones permitidas.')
+param mysqlLocation string = location
+
 @description('Usuario administrador de MySQL Flexible Server.')
 param mysqlAdminLogin string = 'payidadmin'
 
@@ -101,7 +104,7 @@ resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 // ---------- MySQL: una base de datos por microservicio ----------
 resource mysql 'Microsoft.DBforMySQL/flexibleServers@2023-12-30' = {
   name: '${prefix}-mysql-${suffix}'
-  location: location
+  location: mysqlLocation
   sku: { name: 'Standard_B1ms', tier: 'Burstable' }
   properties: {
     version: '8.0.21'

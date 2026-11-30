@@ -3,7 +3,7 @@
 # Alternativa al workflow "Deploy Azure" cuando no hay credenciales OIDC configuradas en GitHub.
 #
 # Uso (en Cloud Shell, dentro del repositorio clonado):
-#   RG=rg-payid LOCATION=eastus2 ./scripts/deploy-azure-cloudshell.sh [infra|images|apps|smoke|all]
+#   RG=rg-payid LOCATION=centralus MYSQL_LOCATION=canadacentral ./scripts/deploy-azure-cloudshell.sh [infra|images|apps|smoke|all]
 #
 # Los secretos (contraseña de MySQL y secreto JWT) se generan una sola vez y se guardan en
 # $SECRETS con permisos 600; nunca se imprimen ni se versionan. Además quedan en Key Vault.
@@ -27,7 +27,7 @@ if [ ! -f "$SECRETS" ]; then
 fi
 # shellcheck disable=SC1090
 source "$SECRETS"
-PARAMS=(mysqlAdminPassword="$MYSQL_ADMIN_PASSWORD" jwtSecret="$JWT_SECRET")
+PARAMS=(mysqlAdminPassword="$MYSQL_ADMIN_PASSWORD" jwtSecret="$JWT_SECRET" mysqlLocation="${MYSQL_LOCATION:-$LOCATION}")
 
 acr_name() { az acr list -g "$RG" --query "[0].name" -o tsv; }
 
