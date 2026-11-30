@@ -45,7 +45,7 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Infraestructura (ACR, MySQL, Event Hubs, Redis, Key Vault, entorno)
+      - name: Infraestructura (VNet, ACR, MySQL, Redis, Key Vault, entorno)
         id: infra
         run: |
           az group create --name "$RG" --location "$LOCATION" --output none
@@ -59,6 +59,8 @@ jobs:
 
       - name: Build y push de imágenes al ACR
         run: |
+          # Broker Kafka propio (messaging=container): se copia la imagen pública al ACR.
+          az acr import --name "${{ steps.infra.outputs.acr }}" --source docker.io/apache/kafka:3.8.1 --image apache/kafka:3.8.1 --force
           az acr login --name "${{ steps.infra.outputs.acr }}"
           registry="${{ steps.infra.outputs.acr }}.azurecr.io"
           build() {

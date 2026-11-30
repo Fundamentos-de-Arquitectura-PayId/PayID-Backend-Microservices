@@ -1,5 +1,6 @@
 // Infraestructura de PayID en Azure (ver docs/despliegue-azure.md).
-// Azure Container Apps + ACR + MySQL Flexible Server + Event Hubs (Kafka) + Azure Cache for Redis + Key Vault.
+// Azure Container Apps (en VNet) + ACR + MySQL Flexible Server + Kafka + Azure Cache for Redis + Key Vault.
+// Kafka: por defecto un broker propio como Container App (messaging = 'container'); opcionalmente Event Hubs.
 // Los secretos nunca se versionan: llegan como parámetros seguros desde GitHub Actions y se guardan en Key Vault.
 targetScope = 'resourceGroup'
 
@@ -28,11 +29,25 @@ param mysqlAdminPassword string
 @description('Secreto de firma JWT, mínimo 32 caracteres (secreto de GitHub JWT_SECRET).')
 param jwtSecret string
 
-@description('Event Hubs Standard admite 10 event hubs por namespace; PayID usa 17 tópicos, por eso el valor por defecto es Premium.')
+@description('container: broker Kafka propio en Container Apps (barato, para demo/evaluación). eventhubs: Azure Event Hubs con endpoint Kafka.')
+@allowed([ 'container', 'eventhubs' ])
+param messaging string = 'container'
+
+@description('Solo con messaging = eventhubs. Standard admite 10 event hubs por namespace y PayID usa más tópicos, por eso se usa Premium.')
 @allowed([ 'Standard', 'Premium' ])
 param eventHubsSku string = 'Premium'
 
+@description('Imagen del broker Kafka (se importa al ACR antes de desplegar las apps; ver docs/despliegue-azure.md).')
+param kafkaImage string = 'apache/kafka:3.8.1'
+
+@description('vCPU por microservicio.')
+param appCpu string = '0.25'
+
+@description('Memoria por microservicio (debe corresponder a appCpu: 0.25 → 0.5Gi, 0.5 → 1Gi).')
+param appMemory string = '0.5Gi'
+
 var suffix = uniqueString(resourceGroup().id)
+var useEventHubs = messaging == 'eventhubs'
 var services = [
   { name: 'identity', project: 'Identity' }
   { name: 'users', project: 'Users' }
@@ -111,15 +126,33 @@ resource databases 'Microsoft.DBforMySQL/flexibleServers/databases@2023-12-30' =
   properties: { charset: 'utf8mb4', collation: 'utf8mb4_0900_ai_ci' }
 }]
 
-// ---------- Event Hubs con endpoint Kafka ----------
-resource eventHubs 'Microsoft.EventHub/namespaces@2024-01-01' = {
+// ---------- Red virtual: necesaria para el ingreso TCP interno del broker Kafka ----------
+resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' = {
+  name: '${prefix}-vnet'
+  location: location
+  properties: {
+    addressSpace: { addressPrefixes: [ '10.40.0.0/16' ] }
+    subnets: [
+      {
+        name: 'container-apps'
+        properties: {
+          addressPrefix: '10.40.0.0/23'
+          delegations: [ { name: 'aca', properties: { serviceName: 'Microsoft.App/environments' } } ]
+        }
+      }
+    ]
+  }
+}
+
+// ---------- Event Hubs con endpoint Kafka (opcional) ----------
+resource eventHubs 'Microsoft.EventHub/namespaces@2024-01-01' = if (useEventHubs) {
   name: '${prefix}-events-${suffix}'
   location: location
   sku: { name: eventHubsSku, tier: eventHubsSku, capacity: 1 }
   properties: { kafkaEnabled: true, minimumTlsVersion: '1.2' }
 }
 
-resource eventHubsAuth 'Microsoft.EventHub/namespaces/authorizationRules@2024-01-01' = {
+resource eventHubsAuth 'Microsoft.EventHub/namespaces/authorizationRules@2024-01-01' = if (useEventHubs) {
   parent: eventHubs
   name: 'payid-services'
   properties: { rights: [ 'Listen', 'Send', 'Manage' ] }
@@ -165,7 +198,7 @@ resource jwtSecretKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   properties: { value: jwtSecret }
 }
 
-resource kafkaSecretKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+resource kafkaSecretKv 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (useEventHubs) {
   parent: vault
   name: 'kafka-connection'
   properties: { value: eventHubsAuth.listKeys().primaryConnectionString }
@@ -190,6 +223,8 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: '${prefix}-env'
   location: location
   properties: {
+    vnetConfiguration: { internal: false, infrastructureSubnetId: vnet.properties.subnets[0].id }
+    workloadProfiles: [ { name: 'Consumption', workloadProfileType: 'Consumption' } ]
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
@@ -200,21 +235,76 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-var commonSecrets = [
+var baseSecrets = [
   { name: 'jwt-secret', keyVaultUrl: jwtSecretKv.properties.secretUri, identity: appIdentity.id }
-  { name: 'kafka-connection', keyVaultUrl: kafkaSecretKv.properties.secretUri, identity: appIdentity.id }
   { name: 'redis-connection', keyVaultUrl: redisSecretKv.properties.secretUri, identity: appIdentity.id }
 ]
-var commonEnv = [
+var commonSecrets = useEventHubs
+  ? concat(baseSecrets, [ { name: 'kafka-connection', keyVaultUrl: kafkaSecretKv!.properties.secretUri, identity: appIdentity.id } ])
+  : baseSecrets
+var baseEnv = [
   { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
   { name: 'JwtSettings__Secret', secretRef: 'jwt-secret' }
-  { name: 'Kafka__BootstrapServers', value: '${eventHubs.name}.servicebus.windows.net:9093' }
-  { name: 'Kafka__SecurityProtocol', value: 'SaslSsl' }
-  { name: 'Kafka__SaslMechanism', value: 'Plain' }
-  { name: 'Kafka__SaslUsername', value: '$ConnectionString' }
-  { name: 'Kafka__SaslPassword', secretRef: 'kafka-connection' }
   { name: 'ConnectionStrings__Redis', secretRef: 'redis-connection' }
 ]
+var kafkaEnv = useEventHubs
+  ? [
+      { name: 'Kafka__BootstrapServers', value: '${eventHubs!.name}.servicebus.windows.net:9093' }
+      { name: 'Kafka__SecurityProtocol', value: 'SaslSsl' }
+      { name: 'Kafka__SaslMechanism', value: 'Plain' }
+      { name: 'Kafka__SaslUsername', value: '$ConnectionString' }
+      { name: 'Kafka__SaslPassword', secretRef: 'kafka-connection' }
+    ]
+  : [
+      // Dentro del entorno, la app "kafka" se alcanza por su nombre en el puerto TCP expuesto.
+      { name: 'Kafka__BootstrapServers', value: 'kafka:9092' }
+    ]
+var commonEnv = concat(baseEnv, kafkaEnv)
+
+// ---------- Broker Kafka propio (KRaft, un nodo, sin persistencia: suficiente para demo/evaluación) ----------
+resource kafka 'Microsoft.App/containerApps@2024-03-01' = if (deployApps && !useEventHubs) {
+  name: 'kafka'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${appIdentity.id}': {} }
+  }
+  properties: {
+    managedEnvironmentId: environment.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: { external: false, transport: 'tcp', targetPort: 9092, exposedPort: 9092 }
+      registries: [ { server: acr.properties.loginServer, identity: appIdentity.id } ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'kafka'
+          image: '${acr.properties.loginServer}/${kafkaImage}'
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: [
+            { name: 'KAFKA_NODE_ID', value: '1' }
+            { name: 'KAFKA_PROCESS_ROLES', value: 'broker,controller' }
+            { name: 'KAFKA_LISTENERS', value: 'PLAINTEXT://:9092,CONTROLLER://:9093' }
+            { name: 'KAFKA_ADVERTISED_LISTENERS', value: 'PLAINTEXT://kafka:9092' }
+            { name: 'KAFKA_LISTENER_SECURITY_PROTOCOL_MAP', value: 'PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT' }
+            { name: 'KAFKA_CONTROLLER_LISTENER_NAMES', value: 'CONTROLLER' }
+            { name: 'KAFKA_CONTROLLER_QUORUM_VOTERS', value: '1@localhost:9093' }
+            { name: 'KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR', value: '1' }
+            { name: 'KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR', value: '1' }
+            { name: 'KAFKA_TRANSACTION_STATE_LOG_MIN_ISR', value: '1' }
+            { name: 'KAFKA_AUTO_CREATE_TOPICS_ENABLE', value: 'true' }
+            { name: 'KAFKA_HEAP_OPTS', value: '-Xms384m -Xmx384m' }
+          ]
+        }
+      ]
+      // Un solo broker: exactamente una réplica.
+      scale: { minReplicas: 1, maxReplicas: 1 }
+    }
+  }
+  dependsOn: [ acrPull ]
+}
 
 resource serviceApps 'Microsoft.App/containerApps@2024-03-01' = [for (svc, i) in services: if (deployApps) {
   name: '${svc.name}-service'
@@ -225,6 +315,7 @@ resource serviceApps 'Microsoft.App/containerApps@2024-03-01' = [for (svc, i) in
   }
   properties: {
     managedEnvironmentId: environment.id
+    workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
       // Ingreso interno: solo el API Gateway es público.
@@ -239,7 +330,7 @@ resource serviceApps 'Microsoft.App/containerApps@2024-03-01' = [for (svc, i) in
         {
           name: svc.name
           image: '${acr.properties.loginServer}/payid-${svc.name}:${imageTag}'
-          resources: { cpu: json('0.5'), memory: '1Gi' }
+          resources: { cpu: json(appCpu), memory: appMemory }
           env: concat(commonEnv, [
             { name: 'Kafka__GroupId', value: 'payid-${svc.name}' }
             { name: 'ConnectionStrings__DefaultConnection', secretRef: 'db-connection' }
@@ -253,7 +344,7 @@ resource serviceApps 'Microsoft.App/containerApps@2024-03-01' = [for (svc, i) in
       scale: { minReplicas: 1, maxReplicas: 3 }
     }
   }
-  dependsOn: [ acrPull, vaultReader, databases, mysqlAzureAccess ]
+  dependsOn: [ acrPull, vaultReader, databases, mysqlAzureAccess, kafka ]
 }]
 
 resource gateway 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
@@ -265,6 +356,7 @@ resource gateway 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   }
   properties: {
     managedEnvironmentId: environment.id
+    workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
       ingress: { external: true, targetPort: 8080, transport: 'http', allowInsecure: false }
@@ -275,7 +367,7 @@ resource gateway 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         {
           name: 'gateway'
           image: '${acr.properties.loginServer}/payid-gateway:${imageTag}'
-          resources: { cpu: json('0.5'), memory: '1Gi' }
+          resources: { cpu: json(appCpu), memory: appMemory }
           env: [
             { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
             // Dentro del entorno de Container Apps los servicios internos se alcanzan por nombre en el puerto 80.
